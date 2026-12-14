@@ -24,10 +24,13 @@ def get_database_url() -> str:
         # SQLAlchemy 2.0's default psycopg2 dialect requires "postgresql://".
         if env_url.startswith("postgres://"):
             env_url = "postgresql://" + env_url[len("postgres://"):]
-        # Neon's dashboard can hand out "postgresql+psycopg://" (psycopg 3),
-        # but only psycopg2 is installed -- pin the driver we actually ship.
-        if env_url.startswith("postgresql+psycopg://"):
-            env_url = "postgresql+psycopg2://" + env_url[len("postgresql+psycopg://"):]
+        # Always name the driver explicitly: SQLAlchemy 2.1 changed the default
+        # for a bare "postgresql://" from psycopg2 to psycopg (3), and only
+        # psycopg2 is installed. Also covers "postgresql+psycopg://" URLs.
+        for prefix in ("postgresql://", "postgresql+psycopg://"):
+            if env_url.startswith(prefix):
+                env_url = "postgresql+psycopg2://" + env_url[len(prefix):]
+                break
         return env_url
     DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
     return f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
