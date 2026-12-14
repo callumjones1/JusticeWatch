@@ -5,6 +5,7 @@ import incidentsData from '../data/incidents_tracker.json';
 import casesData from '../data/cases.json';
 import edgesData from '../data/case_legislation_edges.json';
 import legIndexData from '../data/legislation_index.json';
+import caseSourcesData from '../data/case_sources.json';
 import NetworkGraph, { type NetworkGraphHandle, type LayoutAlgo, type SizeMode } from '../components/NetworkGraph';
 import GeoMap, { joinCasesToStates, type GeoCase, type GeoStateSelection } from '../components/GeoMap';
 import Timeline, { type TimelineHandle, type TimelineSelection, type TimelineType } from '../components/Timeline';
@@ -131,6 +132,7 @@ function legislationSourceLabel(url: string): string {
 
 const incidentSourceEdges: { incidentId: string; sourceId: string }[] = [];
 const legislationSourceEdges: { legislationId: string; sourceId: string }[] = [];
+const caseSourceEdges: { caseId: string; sourceId: string }[] = [];
 const sourceNodes: GraphNode[] = [];
 incidentsList.forEach(inc => {
   (inc.sources ?? []).forEach((s, idx) => {
@@ -141,6 +143,23 @@ incidentsList.forEach(inc => {
       url: s.url, sourceBucket: bucket, summary: s.summary,
     });
     incidentSourceEdges.push({ incidentId: inc.id, sourceId: id });
+  });
+});
+// Case commentary sources from the sourcing round (case_sources.json), keyed by case id.
+type CaseSource = { type: string; outlet: string; title: string; date: string | null; link: string | null };
+const caseYearById = new Map(casesList.map(c => [c.id, c.year]));
+Object.entries(caseSourcesData as Record<string, CaseSource[]>).forEach(([caseId, list]) => {
+  if (!caseYearById.has(caseId)) return;
+  list.forEach((s, idx) => {
+    const bucket = normalizeSourceType(s.type);
+    const id = `source_case_${caseId}_${idx}`;
+    const dateYear = s.date ? parseInt(s.date.slice(0, 4), 10) : NaN;
+    sourceNodes.push({
+      id, type: 'source', label: s.title, sub: s.outlet ? `${bucket} · ${s.outlet}` : bucket,
+      year: Number.isFinite(dateYear) ? dateYear : caseYearById.get(caseId) ?? null,
+      url: s.link ?? undefined, sourceBucket: bucket,
+    });
+    caseSourceEdges.push({ caseId, sourceId: id });
   });
 });
 legislationCategories.forEach(cat => {
@@ -181,6 +200,7 @@ const combinedEdges: CombinedEdge[] = [
   ...edges.map(e => ({ from: e.case_id, to: e.legislation_id, colour: CASE_REGISTER_META[e.register].color })),
   ...incidentSourceEdges.map(e => ({ from: e.incidentId, to: e.sourceId, colour: SOURCE_EDGE_COLOUR })),
   ...legislationSourceEdges.map(e => ({ from: e.legislationId, to: e.sourceId, colour: SOURCE_EDGE_COLOUR })),
+  ...caseSourceEdges.map(e => ({ from: e.caseId, to: e.sourceId, colour: SOURCE_EDGE_COLOUR })),
 ];
 
 const ALL_YEARS = rawNodes.map(n => n.year).filter((y): y is number => y !== null).sort((a, b) => a - b);
@@ -334,7 +354,7 @@ export default function Analytics() {
   const [colourMode, setColourMode] = useState<'database' | 'caseType' | 'category'>('database');
   const [categoryFilter, setCategoryFilter] = useState<Set<string>>(new Set());
   const [sizeMode, setSizeMode] = useState<SizeMode>('degree');
-  const [layoutAlgo, setLayoutAlgo] = useState<LayoutAlgo>('force');
+  const [layoutAlgo, setLayoutAlgo] = useState<LayoutAlgo>('clustered');
   const [repulsion, setRepulsion] = useState(1);
   const debouncedRepulsion = useDebouncedValue(repulsion, 200);
   const [showEdges, setShowEdges] = useState(true);
@@ -550,7 +570,14 @@ export default function Analytics() {
           .filter((x): x is LinkedRecord => x !== null);
         return [...sourceLinks, ...caseLinks];
       }
-      return caseLinks;
+      const caseSourceLinks = caseSourceEdges
+        .filter(e => e.caseId === sel.id)
+        .map((e): LinkedRecord | null => {
+          const s = nodeById.get(e.sourceId);
+          return s ? { label: s.label, note: s.sub, url: s.url } : null;
+        })
+        .filter((x): x is LinkedRecord => x !== null);
+      return [...caseSourceLinks, ...caseLinks];
     }
     if (sel.type === 'incident') {
       return incidentSourceEdges
@@ -576,7 +603,14 @@ export default function Analytics() {
           return leg ? { label: leg.label, note: 'Legislation', url: leg.url } : null;
         })
         .filter((x): x is LinkedRecord => x !== null);
-      return [...incidentParent, ...legislationParent];
+      const caseParent = caseSourceEdges
+        .filter(e => e.sourceId === sel.id)
+        .map((e): LinkedRecord | null => {
+          const c = nodeById.get(e.caseId);
+          return c ? { label: c.label, note: 'Case', url: c.url } : null;
+        })
+        .filter((x): x is LinkedRecord => x !== null);
+      return [...incidentParent, ...legislationParent, ...caseParent];
     }
     return [];
   }
@@ -733,8 +767,9 @@ export default function Analytics() {
                 Every legislation, incident, case and cited source is plotted as a node, each database its own
                 colour. Case-to-legislation edges are drawn from the case registers' own legislation mapping, so
                 only cases and Acts that connect to a live Legislation Tracker entry are linked — the rest remain
-                unlinked nodes. Source nodes come from two places: each incident's own source list (in the Incidents
-                Tracker), and each Act or instrument's own official legislative text (its Legislation Tracker link).
+                unlinked nodes. Source nodes come from three places: each incident's own source list (in the Incidents
+                Tracker), each case's public commentary sources (in the Case Tracker), and each Act or instrument's
+                own official legislative text (its Legislation Tracker link).
                 Click a source node to see its evidentiary type — News media, Government or official, Legal or NGO
                 commentary, Academic commentary, The Conversation — using the same classing as the Case Tracker's
                 Sources.
@@ -964,7 +999,7 @@ export default function Analytics() {
                         ))}
                         <div className="cases-legend-item">
                           <span className="cases-legend-line" style={{ background: SOURCE_EDGE_COLOUR }} />
-                          Source → incident / legislation
+                          Source → incident / case / legislation
                         </div>
                       </div>
                     </div>
