@@ -187,7 +187,7 @@ const ALL_YEARS = rawNodes.map(n => n.year).filter((y): y is number => y !== nul
 const MIN_YEAR = ALL_YEARS[0];
 const MAX_YEAR = ALL_YEARS[ALL_YEARS.length - 1];
 
-type LinkedRecord = { label: string; note?: string };
+type LinkedRecord = { label: string; note?: string; url?: string };
 type ContextMenuState = { x: number; y: number; actions: { label: string; onClick: () => void }[] };
 type FocusRequest = { targetId: string; edgeOtherId?: string; nonce: number };
 
@@ -537,7 +537,7 @@ export default function Analytics() {
         .map((e): LinkedRecord | null => {
           const otherId = e.case_id === sel.id ? e.legislation_id : e.case_id;
           const other = nodeById.get(otherId);
-          return other ? { label: other.label, note: e.provision ?? undefined } : null;
+          return other ? { label: other.label, note: e.provision ?? undefined, url: other.url } : null;
         })
         .filter((x): x is LinkedRecord => x !== null);
       if (sel.type === 'legislation') {
@@ -545,7 +545,7 @@ export default function Analytics() {
           .filter(e => e.legislationId === sel.id)
           .map((e): LinkedRecord | null => {
             const s = nodeById.get(e.sourceId);
-            return s ? { label: s.label, note: s.sub } : null;
+            return s ? { label: s.label, note: s.sub, url: s.url } : null;
           })
           .filter((x): x is LinkedRecord => x !== null);
         return [...sourceLinks, ...caseLinks];
@@ -557,7 +557,7 @@ export default function Analytics() {
         .filter(e => e.incidentId === sel.id)
         .map((e): LinkedRecord | null => {
           const s = nodeById.get(e.sourceId);
-          return s ? { label: s.label, note: s.sub } : null;
+          return s ? { label: s.label, note: s.sub, url: s.url } : null;
         })
         .filter((x): x is LinkedRecord => x !== null);
     }
@@ -566,14 +566,14 @@ export default function Analytics() {
         .filter(e => e.sourceId === sel.id)
         .map((e): LinkedRecord | null => {
           const inc = nodeById.get(e.incidentId);
-          return inc ? { label: inc.label, note: 'Incident' } : null;
+          return inc ? { label: inc.label, note: 'Incident', url: inc.url } : null;
         })
         .filter((x): x is LinkedRecord => x !== null);
       const legislationParent = legislationSourceEdges
         .filter(e => e.sourceId === sel.id)
         .map((e): LinkedRecord | null => {
           const leg = nodeById.get(e.legislationId);
-          return leg ? { label: leg.label, note: 'Legislation' } : null;
+          return leg ? { label: leg.label, note: 'Legislation', url: leg.url } : null;
         })
         .filter((x): x is LinkedRecord => x !== null);
       return [...incidentParent, ...legislationParent];
@@ -1002,7 +1002,7 @@ export default function Analytics() {
                               <ul className="events-plain-list">
                                 {linkedRecords.slice(0, 8).map((r, i) => (
                                   <li key={i}>
-                                    {r.label}
+                                    {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.label} ↗</a> : r.label}
                                     {r.note && <span className="events-detail-note"> — {r.note}</span>}
                                   </li>
                                 ))}

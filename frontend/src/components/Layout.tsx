@@ -42,6 +42,9 @@ export default function Layout() {
             <NavLink to="/about" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'} onClick={() => setMenuOpen(false)}>
               About
             </NavLink>
+            <NavLink to="/methodology" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'} onClick={() => setMenuOpen(false)}>
+              Methodology
+            </NavLink>
             <NavLink to="/team" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'} onClick={() => setMenuOpen(false)}>
               Team
             </NavLink>
@@ -116,6 +119,7 @@ export default function Layout() {
               <h4>Quick Links</h4>
               <ul>
                 <li><Link to="/about">About Us</Link></li>
+                <li><Link to="/methodology">Methodology</Link></li>
                 <li><Link to="/projects">Projects</Link></li>
                 <li><Link to="/faq">FAQ</Link></li>
                 <li><Link to="/contact">Contact</Link></li>
